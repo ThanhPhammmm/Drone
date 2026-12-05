@@ -32,6 +32,7 @@ void NRF24_DMA_Callback(SPI_HandleTypeDef *hspi){
 
 
 static uint8_t NRF24_Transfer(uint8_t *tx, uint8_t *rx, uint16_t len){
+	__HAL_SPI_ENABLE(&NRF24_SPI);
 	NRF24_CSN(GPIO_PIN_RESET);
 	if(HAL_SPI_TransmitReceive_DMA(&NRF24_SPI, tx, rx, len) != HAL_OK){
 		NRF24_CSN(GPIO_PIN_SET);
@@ -132,19 +133,17 @@ NRF24_Status_t NRF24_TX_Init(void){
 	NRF24_CSN(GPIO_PIN_SET);
 	vTaskDelay(pdMS_TO_TICKS(150));	/* power-on settle, same as RX side */
 
-	/* Presence check, same trick as the drone side: RF_CH is freely
-	 * writable, so a read-back mismatch means the module is absent/miswired. */
-	uint8_t fifo = NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
-	uint8_t status = NRF24_ReadReg(NRF24_REG_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_STATUS);
 	NRF24_WriteReg(NRF24_REG_RF_CH, NRF24_CHANNEL);
 	NRF24_WriteReg(NRF24_REG_RF_CH, NRF24_CHANNEL);
-	fifo = NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
-	status = NRF24_ReadReg(NRF24_REG_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_STATUS);
 	if(NRF24_ReadReg(NRF24_REG_RF_CH) != NRF24_CHANNEL){
 		return NRF24_NOT_PRESENT;
 	}
-	fifo = NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
-	status = NRF24_ReadReg(NRF24_REG_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_FIFO_STATUS);
+	(void)NRF24_ReadReg(NRF24_REG_STATUS);
 	NRF24_WriteReg(NRF24_REG_EN_AA, 0x01);	/* auto-ack on pipe 0 */
 	NRF24_WriteReg(NRF24_REG_EN_RXADDR, 0x01);	/* pipe 0 used to receive the ACK */
 	NRF24_WriteReg(NRF24_REG_SETUP_AW, 0x03);	/* 5-byte address */

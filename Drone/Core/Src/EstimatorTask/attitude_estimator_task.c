@@ -148,9 +148,9 @@ void AttitudeEstimatorTask(void *argument){
 
 		mahony.kp			= motors ? MAHONY_KP_FLIGHT : MAHONY_KP_GROUND;
 		mahony.ki			= motors ? MAHONY_KI_FLIGHT : MAHONY_KI_GROUND;
-		mahony.magKp		= motors ? ATT_EST_MAG_KP_FLIGHT : ATT_EST_MAG_KP_GROUND;
-		mahony.magKi		= motors ? ATT_EST_MAG_KI_FLIGHT : ATT_EST_MAG_KI_GROUND;
-		mahony.magSnap		= !motors;	/* never jump the heading in the air */
+		mahony.magKp		= motorsOff ? ATT_EST_MAG_KP_GROUND : ATT_EST_MAG_KP_FLIGHT;
+		mahony.magKi		= motorsOff ? ATT_EST_MAG_KI_GROUND : ATT_EST_MAG_KI_FLIGHT;
+		mahony.magSnap		= motorsOff;	/* never jump the heading with the props turning */
 		mahony.magInterval	= magInterval;
 		Mahony_Update(&mahony, &imu, magVec, ATT_EST_USE_MAG && magOk && magNew && magInterval > 0.0f);
 
@@ -198,7 +198,8 @@ void AttitudeEstimatorTask(void *argument){
 					y = right, 
 					z = down.
 				Earth frame is fixed to the room: 
-					x = where the nose pointed at power-up, 
+					x = north once the compass is in use (ATT_MAG_IN_USE),
+						else where the nose pointed at power-up, 
 					y = to its right, 
 					z = straight down.
 

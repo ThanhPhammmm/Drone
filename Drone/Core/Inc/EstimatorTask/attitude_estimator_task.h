@@ -23,9 +23,10 @@
  * at power-up. Nothing flown needs north today (yaw is flown as a rate).
  * On (1): the heading follows the compass, so yaw 0 = north and it stops
  * drifting. It snaps to the compass on the ground (at power-up, and after a
- * compass calibration), then corrects slowly; never jumps in flight. Readings bent
- * by motor current (field strength or dip unlike the ground reference taken with
- * the motors off, or a field that turns with the frame) are skipped, and so are
+ * compass calibration), then corrects slowly; never jumps once the props turn
+ * (ground idle included). Readings bent by motor current (field strength or dip
+ * unlike the ground reference taken with the motors off, or a field that turns
+ * with the frame) are skipped, and so are
  * readings while the drone turns fast: the gyro carries the heading meanwhile.
  *
  * Before switching it on, check it on TFT page 3 ("Comp"; it is computed and
