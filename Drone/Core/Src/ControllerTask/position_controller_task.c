@@ -7,9 +7,9 @@
 #define POS_CTRL_STICK_DEADBAND		0.2f	/* the remote has its own; this only stops stick noise */
 
 /* Flow (indoors, low): a clean, quick velocity */
-#define POS_CTRL_FLOW_POS_KP		0.6f	/* 1/s: position error -> speed */
-#define POS_CTRL_FLOW_VEL_KP		1.6f	/* m/s^2 per m/s; 2.0 swings when the flow scale is 40 % off (sim) */
-#define POS_CTRL_FLOW_VEL_KI		0.3f	/* 1/s: holds against a steady push (draught, weight off centre) */
+#define POS_CTRL_FLOW_POS_KP		1.0f	/* 1/s: position error -> speed */
+#define POS_CTRL_FLOW_VEL_KP		2.5f	/* m/s^2 per m/s; 2.0 swings when the flow scale is 40 % off (sim) */
+#define POS_CTRL_FLOW_VEL_KI		0.5f	/* 1/s: holds against a steady push (draught, weight off centre) */
 #define POS_CTRL_FLOW_I_MAX			1.0f	/* m/s^2 the I-term may hold (~6 deg of tilt) */
 
 /* GPS (outdoors, high): the position wanders ~1 m and comes 0.15 s late, so
@@ -99,8 +99,7 @@ static void PositionController_Step(void){
 			ctrl.stoppedUs	= pos.timestamp_us;
 		}
 		if(!Arm_IsAirborne()){
-			/* on the ground: the spot it stands on is the target after
-			 * lift-off. */
+			/* on the ground: the spot it stands on is the target after lift-off. */
 			ctrl.resumable	= 1;
 			ctrl.savedX		= pos.x;
 			ctrl.savedY		= pos.y;
@@ -142,9 +141,8 @@ static void PositionController_Step(void){
 			ctrl.stopping				= 0;
 		}
 		else{
-			/* anywhere else it may be moving: the target starts on the drone,
-			 * at the drone's speed, and slows down from there. The drone stops
-			 * with it instead of flying back to where the hold was switched on */
+			/* anywhere else it may be moving: The drone stops with it 
+			 * instead of flying back to where the hold was switched on */
 			positionController.targetX	= pos.x;
 			positionController.targetY	= pos.y;
 			ctrl.vTargetX				= pos.vx;

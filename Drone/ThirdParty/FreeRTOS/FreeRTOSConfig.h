@@ -45,6 +45,7 @@
 #if defined( __ICCARM__) || defined(__GNUC__) || defined(__CC_ARM)
 	#include <stdint.h>
 	extern uint32_t SystemCoreClock;
+	void Safety_Fault(void);	/* safety.h: motors off */
 #endif
 
 #define configUSE_PREEMPTION			1
@@ -118,7 +119,7 @@ See http://www.FreeRTOS.org/RTOS-Cortex-M3-M4.html. */
 	
 /* Normal assert() semantics without relying on the provision of an assert.h
 header file. */
-#define configASSERT( x ) if( ( x ) == 0 ) { taskDISABLE_INTERRUPTS(); for( ;; ); }	
+#define configASSERT( x ) if( ( x ) == 0 ) { Safety_Fault(); taskDISABLE_INTERRUPTS(); for( ;; ); }
 	
 /* Definitions that map the FreeRTOS port interrupt handlers to their CMSIS
 standard names. */

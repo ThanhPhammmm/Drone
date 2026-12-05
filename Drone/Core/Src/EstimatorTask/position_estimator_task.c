@@ -33,13 +33,13 @@
 #define POS_EST_GPS_VEL_STD_MIN		0.15f	/* m/s */
 #define POS_EST_GPS_POS_GATE		25.0f	/* innovation^2 / S: 5 sigma */
 #define POS_EST_GPS_VEL_GATE		9.0f	/* 3 sigma */
-#define POS_EST_GPS_REJECTS_MAX		5U	/* outliers in a row: start over from the GPS */
+#define POS_EST_GPS_REJECTS_MAX		5U		/* outliers in a row: start over from the GPS */
 #define POS_EST_GPS_LOSS_CYCLES		100U	/* 1 s with no GPS update: the GPS is not in use */
-#define POS_EST_GPS_TAKEOVER_CYCLES	20U	/* 0.2 s with no flow: the GPS takes over (before the flow's 0.5 s run out) */
+#define POS_EST_GPS_TAKEOVER_CYCLES	20U		/* 0.2 s with no flow: the GPS takes over (before the flow's 0.5 s run out) */
 #define POS_EST_GPS_REANCHOR_CYCLES	100U	/* GPS position unused 1 s: tie it to the estimate again on return */
 
 #define POS_EST_ALIGN_SPEED			0.8f	/* m/s the flow and the GPS must both see */
-#define POS_EST_ALIGN_SAMPLES		10U	/* consistent solutions (2 s at 5 Hz) before the angle is trusted */
+#define POS_EST_ALIGN_SAMPLES		10U		/* consistent solutions (2 s at 5 Hz) before the angle is trusted */
 #define POS_EST_ALIGN_SPREAD		0.97f	/* length of the mean direction: samples within ~14 deg */
 #define POS_EST_ALIGN_TRACK_GAIN	0.05f	/* after that: follow the slow gyro heading drift */
 
@@ -50,7 +50,7 @@
 #define POS_EST_FLOWCAL_K_MAX		1500.0f
 #define POS_EST_FLOWCAL_UNEVEN		0.15f	/* the two axes of one chip must agree this well */
 
-#define POS_EST_HISTORY				32U	/* filter steps kept for the GPS delay */
+#define POS_EST_HISTORY				32U		/* filter steps kept for the GPS delay */
 #define POS_EST_EARTH_RADIUS_M		6371000.0f
 #define POS_EST_E7DEG_TO_RAD		(1e-7f * 0.017453293f)
 #define POS_EST_PI					3.14159265f
@@ -60,8 +60,8 @@ PositionEstimator_Handle_t positionEstimator;
 static PosKF_t kfX;
 static PosKF_t kfY;
 
-static PosEst_t est;
-static PosGps_t gps;
+static PosEst_t posEst;
+static Gps_t gps;
 static PosHist_t hist[POS_EST_HISTORY];
 static uint8_t histIdx;	/* the next slot to write */
 
@@ -81,11 +81,11 @@ void PositionEstimator_SetTaskHandle(TaskHandle_t handle){
 }
 
 static void PositionEstimator_Init(void){
-	memset(&est, 0, sizeof(est));
+	memset(&posEst, 0, sizeof(posEst));
 	memset(&gps, 0, sizeof(gps));
 	memset(hist, 0, sizeof(hist));
 	histIdx = 0;
-	est.usedAgo		= POS_EST_LOSS_CYCLES;
+	posEst.usedAgo		= POS_EST_LOSS_CYCLES;
 	gps.usedAgo		= POS_EST_GPS_LOSS_CYCLES;
 	gps.posUsedAgo	= POS_EST_GPS_REANCHOR_CYCLES;
 	PosKF_Init(&kfX, 0.0f);
@@ -297,7 +297,7 @@ static void PositionEstimator_HeadingNorth(const Attitude_Data_t *att){
 	if(gps.headingNorth || !(att->magStatus & ATT_MAG_IN_USE)) return;
 	gps.headingNorth	= 1;
 	gps.aligned			= 1;
-	gps.yawOffset		= 0.0f;
+	gps.yawOffset		= 0.0f; /* the angular difference between GPS’s north/east frame and the estimator’s x/y frame */ 
 	gps.alignC			= 0.0f;
 	gps.alignS			= 0.0f;
 	gps.alignW			= 0.0f;
@@ -317,7 +317,7 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 	if(age > POS_EST_GPS_MAX_AGE_US || age < -POS_EST_GPS_MAX_AGE_US) return;
 	if(!g.fixOk || g.fixType < 3 || g.numSV < POS_EST_GPS_SATS_MIN) return;
 	if(g.hAcc > POS_EST_GPS_HACC_MAX || g.sAcc > POS_EST_GPS_SACC_MAX) return;
-	if(est.steps < POS_EST_HISTORY) return;	/* the delay needs a full history */
+	if(posEst.steps < POS_EST_HISTORY) return;	/* the delay needs a full history */
 
 	/* first fix*/
 	if(!gps.originSet){
@@ -332,6 +332,7 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 	/* the estimate as it was when the receiver measured */
 	const PosHist_t *then = &hist[(histIdx + POS_EST_HISTORY - POS_EST_GPS_DELAY_STEPS) % POS_EST_HISTORY];
 
+	/* Alignment estimation without compass*/
 	PositionEstimator_Align(&g, then, flowFresh);
 	if(!gps.aligned) return;
 
@@ -346,9 +347,9 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 	float gvx	= c * g.velN + s * g.velE;
 	float gvy	= -s * g.velN + c * g.velE;
 
-	uint8_t posUse = !standing;
-	uint8_t velUse = !standing && !flowFresh;
-	if(posUse && gps.posUsedAgo >= POS_EST_GPS_REANCHOR_CYCLES){
+	uint8_t gpsPosUse = !standing;
+	uint8_t gpsVelUse = !standing && !flowFresh;
+	if(gpsPosUse && gps.posUsedAgo >= POS_EST_GPS_REANCHOR_CYCLES){
 		/* Take difference between drone position and gps position to get the precise gps position*/
 		gps.originX = then->x - gx;
 		gps.originY = then->y - gy;
@@ -357,9 +358,9 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 	gps.x = gx + gps.originX;
 	gps.y = gy + gps.originY;
 
-	if(!posUse) return;
+	if(!gpsPosUse) return;
 
-	if(velUse){
+	if(gpsVelUse){
 		float vx = PosKF_Get(&kfX, POS_KF_V);
 		float vy = PosKF_Get(&kfY, POS_KF_V);
 		float velStd = (g.sAcc > POS_EST_GPS_VEL_STD_MIN) ? g.sAcc : POS_EST_GPS_VEL_STD_MIN;
@@ -411,7 +412,6 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 		gps.usedAgo		= 0;
 	}
 	else if(++gps.posRejects >= POS_EST_GPS_REJECTS_MAX){
-		/* the fix jumped: tie it to the estimate again with the next one */
 		gps.posRejects = 0;
 		gps.posUsedAgo = POS_EST_GPS_REANCHOR_CYCLES;
 	}
@@ -419,9 +419,9 @@ static void PositionEstimator_Gps(uint32_t nowUs, uint8_t standing, uint8_t flow
 
 /* one attitude sample (1 kHz) */
 static void PositionEstimator_Step(const Attitude_Data_t *att){
-	if(!est.haveSample){
-		est.lastSampleUs	= att->timestamp_us;
-		est.haveSample		= 1;
+	if(!posEst.haveSample){
+		posEst.lastSampleUs	= att->timestamp_us;
+		posEst.haveSample		= 1;
 		return;
 	}
 
@@ -432,83 +432,83 @@ static void PositionEstimator_Step(const Attitude_Data_t *att){
 	}
 	if(flowCal.on) PositionEstimator_FlowCalCheck(att->timestamp_us);
 
-	if(att->timestamp_us == est.lastSampleUs) return;
-	float sampleDt = (float)(uint32_t)(att->timestamp_us - est.lastSampleUs) * 1e-6f;
-	est.lastSampleUs = att->timestamp_us;
+	if(att->timestamp_us == posEst.lastSampleUs) return;
+	float sampleDt = (float)(uint32_t)(att->timestamp_us - posEst.lastSampleUs) * 1e-6f;
+	posEst.lastSampleUs = att->timestamp_us;
 
 	if(sampleDt > POS_EST_GAP_MAX_S){
-		est.dtAcc		= 0.0f;
-		est.accelXAcc	= 0.0f;
-		est.accelYAcc	= 0.0f;
-		est.rollTurn	= 0.0f;
-		est.pitchTurn	= 0.0f;
+		posEst.dtAcc		= 0.0f;
+		posEst.accelXAcc	= 0.0f;
+		posEst.accelYAcc	= 0.0f;
+		posEst.rollTurn	= 0.0f;
+		posEst.pitchTurn	= 0.0f;
 		return;
 	}
 
 	/* Use for tilt flow correction */
-	est.rollTurn	+= att->rollRate * sampleDt;
-	est.pitchTurn	+= att->pitchRate * sampleDt;
+	posEst.rollTurn	+= att->rollRate * sampleDt;
+	posEst.pitchTurn	+= att->pitchRate * sampleDt;
 
 	Flow_Data_t flow;
-	if(FlowTopic_Copy(&flow, 0) == pdPASS && flow.timestamp_us != 0 && flow.timestamp_us != est.lastFlowUs){
-		est.lastFlowUs = flow.timestamp_us;
-		if(flowCal.on) PositionEstimator_FlowCalAdd(&flow, est.rollTurn, est.pitchTurn);
-		est.flowPending = PositionEstimator_FlowVelocity(att, &flow, est.rollTurn, est.pitchTurn,
-														 &est.flowVx, &est.flowVy, &est.flowStd);
-		est.rollTurn	= 0.0f;
-		est.pitchTurn	= 0.0f;
+	if(FlowTopic_Copy(&flow, 0) == pdPASS && flow.timestamp_us != 0 && flow.timestamp_us != posEst.lastFlowUs){
+		posEst.lastFlowUs = flow.timestamp_us;
+		if(flowCal.on) PositionEstimator_FlowCalAdd(&flow, posEst.rollTurn, posEst.pitchTurn);
+		posEst.flowPending = PositionEstimator_FlowVelocity(att, &flow, posEst.rollTurn, posEst.pitchTurn,
+														 &posEst.flowVx, &posEst.flowVy, &posEst.flowStd);
+		posEst.rollTurn	= 0.0f;
+		posEst.pitchTurn	= 0.0f;
 	}
 
-	est.dtAcc		+= sampleDt;
-	est.accelXAcc	+= att->accelX * sampleDt;
-	est.accelYAcc	+= att->accelY * sampleDt;
-	if(est.dtAcc < POS_EST_PERIOD_S) return;
+	posEst.dtAcc		+= sampleDt;
+	posEst.accelXAcc	+= att->accelX * sampleDt;
+	posEst.accelYAcc	+= att->accelY * sampleDt;
+	if(posEst.dtAcc < POS_EST_PERIOD_S) return;
 	
 	/* Average the 1 kHz acceleration over 10 ms */
-	float dt 		= est.dtAcc;
-	float ax 		= est.accelXAcc / est.dtAcc;
-	float ay 		= est.accelYAcc / est.dtAcc;
-	est.dtAcc		= 0.0f;
-	est.accelXAcc	= 0.0f;
-	est.accelYAcc	= 0.0f;
+	float dt 		= posEst.dtAcc;
+	float ax 		= posEst.accelXAcc / posEst.dtAcc;
+	float ay 		= posEst.accelYAcc / posEst.dtAcc;
+	posEst.dtAcc		= 0.0f;
+	posEst.accelXAcc	= 0.0f;
+	posEst.accelYAcc	= 0.0f;
 
 	PosKF_Predict(&kfX, ax, dt);
 	PosKF_Predict(&kfY, ay, dt);
 
-	if(est.usedAgo < POS_EST_LOSS_CYCLES) est.usedAgo++;
+	if(posEst.usedAgo < POS_EST_LOSS_CYCLES) posEst.usedAgo++;
 
 	/* Not flying and standing on the floor (or too low for the flow to see):
 	 * it does not move */
 	uint8_t airborne = Arm_IsAirborne();
-	(void)AltitudeTopic_Copy(&est.alt, 0);
-	uint8_t onFloor = Arm_MotorsAllowed() && est.alt.onFloor;
-	uint8_t standing = !airborne && (onFloor || !est.alt.aglValid || est.alt.agl < POS_EST_HEIGHT_MIN_M);
+	(void)AltitudeTopic_Copy(&posEst.alt, 0);
+	uint8_t onFloor = Arm_MotorsAllowed() && posEst.alt.onFloor;
+	uint8_t standing = !airborne && (onFloor || !posEst.alt.aglValid || posEst.alt.agl < POS_EST_HEIGHT_MIN_M);
 	if(standing){
 		/* learn the accel bias */
 		PosKF_UpdateVelocity(&kfX, 0.0f, POS_EST_GROUND_V_STD, 0.0f);
 		PosKF_UpdateVelocity(&kfY, 0.0f, POS_EST_GROUND_V_STD, 0.0f);
-		est.flowPending	= 0;
-		est.rejects		= 0;
+		posEst.flowPending	= 0;
+		posEst.rejects		= 0;
 	}
-	else if(est.flowPending){
-		est.flowPending = 0;
-		uint8_t usedX = PosKF_UpdateVelocity(&kfX, est.flowVx, est.flowStd, POS_EST_FLOW_GATE);
-		uint8_t usedY = PosKF_UpdateVelocity(&kfY, est.flowVy, est.flowStd, POS_EST_FLOW_GATE);
+	else if(posEst.flowPending){
+		posEst.flowPending = 0;
+		uint8_t usedX = PosKF_UpdateVelocity(&kfX, posEst.flowVx, posEst.flowStd, POS_EST_FLOW_GATE);
+		uint8_t usedY = PosKF_UpdateVelocity(&kfY, posEst.flowVy, posEst.flowStd, POS_EST_FLOW_GATE);
 		if(usedX && usedY){
-			est.rejects = 0;
-			est.usedAgo = 0;
+			posEst.rejects = 0;
+			posEst.usedAgo = 0;
 		}
-		else if(++est.rejects >= POS_EST_REJECTS_MAX){
+		else if(++posEst.rejects >= POS_EST_REJECTS_MAX){
 			/* not a glitch, it keeps disagreeing: the filter is off, start over from the flow */
-			PosKF_SetVelocity(&kfX, est.flowVx, est.flowStd);
-			PosKF_SetVelocity(&kfY, est.flowVy, est.flowStd);
-			est.rejects = 0;
-			est.usedAgo = 0;
+			PosKF_SetVelocity(&kfX, posEst.flowVx, posEst.flowStd);
+			PosKF_SetVelocity(&kfY, posEst.flowVy, posEst.flowStd);
+			posEst.rejects = 0;
+			posEst.usedAgo = 0;
 		}
 	}
 
-	uint8_t flowFresh = (est.usedAgo < POS_EST_GPS_TAKEOVER_CYCLES);
-	uint8_t flowInUse = (est.usedAgo < POS_EST_LOSS_CYCLES);
+	uint8_t flowFresh = (posEst.usedAgo < POS_EST_GPS_TAKEOVER_CYCLES);
+	uint8_t flowInUse = (posEst.usedAgo < POS_EST_LOSS_CYCLES);
 	PositionEstimator_HeadingNorth(att);
 	PositionEstimator_Gps(att->timestamp_us, standing, flowFresh);
 	uint8_t gpsInUse = (gps.usedAgo < POS_EST_GPS_LOSS_CYCLES);
@@ -542,7 +542,7 @@ static void PositionEstimator_Step(const Attitude_Data_t *att){
 	hist[histIdx].vx	= vx;
 	hist[histIdx].vy	= vy;
 	histIdx = (uint8_t)((histIdx + 1U) % POS_EST_HISTORY);
-	if(est.steps < POS_EST_HISTORY) est.steps++;
+	if(posEst.steps < POS_EST_HISTORY) posEst.steps++;
 
 	PositionTopic_Publish(pos);
 }

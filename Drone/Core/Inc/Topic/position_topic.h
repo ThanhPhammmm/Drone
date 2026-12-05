@@ -9,9 +9,11 @@
 #define POS_SOURCE_FLOW		1
 #define POS_SOURCE_GPS		2
 
-/* Level frame: x = where the nose pointed at power-up (yaw 0), y = its right.
- * There is no compass, so yaw 0 is just the power-up heading. The GPS is
- * turned into this frame by gpsYawOffset, learned while flying on the flow. */
+/* Level frame: x = yaw 0, y = its right. With the compass in use (ATT_EST_USE_MAG 1,
+ * TFT page 3 "IN USE", log MagSt +4) yaw 0 is north, and the GPS needs no turning
+ * (gpsYawOffset 0). Until then, or with the compass off, yaw 0 is where the nose
+ * pointed at power-up, and the GPS is turned into this frame by gpsYawOffset,
+ * learned while flying on the flow. */
 typedef struct{
 	float x;			/* m, position: the flow added up (drifts slowly), the GPS when it is in use */
 	float y;

@@ -49,6 +49,7 @@
 #include "bmp388.h"
 #include "rangeflow_task.h"
 #include "gps_task.h"
+#include "safety.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -85,6 +86,9 @@ void SystemClock_Config(void);
 /* USER CODE BEGIN 0 */
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName){
+    (void)xTask;
+    (void)pcTaskName;
+    Safety_Fault();	/* motors off: a stack ran over, nothing can be trusted any more */
     while(1){
         // debug stack overflow
     }
@@ -331,6 +335,7 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
+  Safety_Fault();	/* motors off: the timer would keep the last pulse */
   __disable_irq();
   while (1)
   {

@@ -2,8 +2,10 @@
 #include "tim.h"
 #include "arm.h"
 #include "debug.h"
+#include "timebase.h"
 
 #define MOTOR_TIM		htim1
+#define MOTOR_TIM_REGS	TIM1		/* MOTOR_TIM's registers, for MotorOutput_Stop() */
 #define MOTOR_PWM_MIN	1000.0f		/* µs = throttle 0 / disarmed */
 #define MOTOR_PWM_MAX	2000.0f		/* µs = throttle 1 */
 #define MOTOR_IDLE		0.05f		/* spin-min while motors are allowed to move (0..1) */
@@ -21,6 +23,8 @@ static const float mix[MOTOR_COUNT][4] = {
 	/* M3 rear-left   CCW*/ { +1.0f, -1.0f, +1.0f, 1.0f },
 	/* M4 front-left  CW*/ { +1.0f, +1.0f, -1.0f, 1.0f },
 };
+
+static volatile uint32_t lastUpdateUs;	/* when MotorOutput_Update last ran (rate task, 1 kHz) */
 
 static inline float clampf(float v, float lo, float hi){
 	return v < lo ? lo : (v > hi ? hi : v);
@@ -40,6 +44,8 @@ void MotorOutput_Init(void){
 }
 
 void MotorOutput_Update(float roll, float pitch, float yaw, float throttle, MotorSaturation_t *sat){
+	lastUpdateUs = Time_Us();
+
 	if(sat){
 		sat->rollPitchSaturated		= 0;
 		sat->yawSaturated			= 0;
@@ -141,6 +147,18 @@ void MotorOutput_Update(float roll, float pitch, float yaw, float throttle, Moto
 		float out = clampf(thr + axis[i], MOTOR_IDLE, MOTOR_MAX);
 		motor_write(i, out);
 	}
+}
+
+void MotorOutput_Stop(void){
+	MOTOR_TIM_REGS->CCR1 = (uint32_t)MOTOR_PWM_MIN;
+	MOTOR_TIM_REGS->CCR2 = (uint32_t)MOTOR_PWM_MIN;
+	MOTOR_TIM_REGS->CCR3 = (uint32_t)MOTOR_PWM_MIN;
+	MOTOR_TIM_REGS->CCR4 = (uint32_t)MOTOR_PWM_MIN;
+}
+
+uint32_t MotorOutput_UpdateAgeUs(void){
+	uint32_t last = lastUpdateUs;
+	return Time_Us() - last;
 }
 
 void ESC_Calibrate(void){

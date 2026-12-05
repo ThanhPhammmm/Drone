@@ -14,6 +14,8 @@ typedef struct{
 
 void MotorOutput_Init(void);
 void MotorOutput_Update(float roll, float pitch, float yaw, float throttle, MotorSaturation_t *sat);
+void MotorOutput_Stop(void);				/* all motors to 1000 µs now; safe in fault handlers */
+uint32_t MotorOutput_UpdateAgeUs(void);		/* µs since MotorOutput_Update last ran */
 void ESC_Calibrate(void);
 void MotorOutput_GetPulsesUs(float us[MOTOR_COUNT]);
 
