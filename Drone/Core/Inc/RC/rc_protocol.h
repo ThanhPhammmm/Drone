@@ -117,7 +117,8 @@ typedef struct __attribute__((packed)){
 	uint8_t rcSeq;
 	uint8_t state;
 	uint8_t valid;				/* TLM_VALID_* */
-	int16_t x, y;				/* position estimate, cm, level frame: x = the nose at power-up, y = its right */
+	int16_t x, y;				/* position estimate, cm, level frame: x = north with the compass in use
+								 * (TLM_MAG_IN_USE), else the nose at power-up; y = its right */
 	int16_t xSp, ySp;			 /* position it holds (POS_HOLD), cm */
 	int16_t vx, vy;			/* velocity estimate, cm/s, level frame */
 	uint16_t rangeMm;			/* ToF distance along the sensor axis, mm */
@@ -202,5 +203,12 @@ typedef struct __attribute__((packed)){
 								 *   FLOW    counts/rad nose, right, fit nose, right 0.001,
 								 *			  counts/rad to use; while rocking: rocked nose, right % */
 } TLM_Calib_t;	/* 21 bytes */
+
+_Static_assert(sizeof(RC_Packet_t) <= 32U, "RC_Packet_t is over the 32-byte nRF24 payload");
+_Static_assert(sizeof(TLM_Attitude_t) <= 32U, "TLM_Attitude_t is over the 32-byte nRF24 payload");
+_Static_assert(sizeof(TLM_Output_t) <= 32U, "TLM_Output_t is over the 32-byte nRF24 payload");
+_Static_assert(sizeof(TLM_Sensor_t) <= 32U, "TLM_Sensor_t is over the 32-byte nRF24 payload");
+_Static_assert(sizeof(TLM_Gps_t) <= 32U, "TLM_Gps_t is over the 32-byte nRF24 payload");
+_Static_assert(sizeof(TLM_Calib_t) <= 32U, "TLM_Calib_t is over the 32-byte nRF24 payload");
 
 #endif /* INC_RC_RC_PROTOCOL_H_ */

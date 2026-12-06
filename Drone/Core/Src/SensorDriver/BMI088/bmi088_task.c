@@ -94,7 +94,10 @@ void IMUTask(void *argument){
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 		if(CalSvc_Take(RC_CAL_IMU)){
 			IMU_RunCalibration();
-			gyroDtValid = 0;	/* the next sample's dt would span the ~20 s pause */
+			gyroDtValid = 0;
+			/* the calibration polled the IMU: flags left set would stop the interrupts waking this task for good */
+			bmi088.gyroReady	= false;
+			bmi088.accelReady	= false;
 			continue;
 		}
 		bmi088.data.gyro_updated = false;

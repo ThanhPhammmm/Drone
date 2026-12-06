@@ -46,7 +46,8 @@ typedef struct{
 	float accelBias;	/* m/s^2, altitude estimator's accel bias */
 	float aboveFloor;	/* m, height above the floor */
 
-	/* position, level frame: x = the nose at power-up, y = its right */
+	/* position, level frame: x = north with the compass in use (TLM_MAG_IN_USE),
+	 * else the nose at power-up; y = its right */
 	float x, y;	/* m */
 	float xSp, ySp;	/* m, the spot it holds */
 	float vx, vy;	/* m/s */
