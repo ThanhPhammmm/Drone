@@ -109,7 +109,8 @@ void Arm_Update(const Arm_Input_t *in){
 
 	accelUpFiltered += (in->accelUp - accelUpFiltered) * LANDING_ACCEL_LPF;
 
-	uint8_t tipping = Arm_MotorsAllowed() && in->cosTilt < TUMBLE_TILT_COS;
+	/* Detect excessive tilt while motors are active */
+	uint8_t tipping = Arm_MotorsAllowed() && !(in->cosTilt >= TUMBLE_TILT_COS);
 	if(Arm_Hold(&tumbleTimer, tipping, now, TUMBLE_CONFIRM_MS)){
 		tumbled = 1;
 		Arm_Enter(DISARMED);

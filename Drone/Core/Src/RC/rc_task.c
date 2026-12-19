@@ -1,4 +1,6 @@
 #include "rc_task.h"
+#include "actuator.h"
+#include "safety.h"
 
 /* The loop wakes on the radio IRQ but also on a timeout, because failsafe is
  * exactly the case where no interrupt is ever going to arrive. */
@@ -14,6 +16,8 @@
 #define RC_MAX_YAW_RATE				3.0f	/* rad/s */
 #define RC_MODE_REENTRY_MS			1000U	/* an estimate that dropped out must be valid this long before
 											* its hold mode is entered again (no flicking between modes) */
+#define RC_MOTOR_LOOP_MAX_US		50000U	/* motors not updated this long: the chain IMU -> attitude estimator ->
+											 * rate controller has stopped (it updates them every 1 ms) */
 #define RC_RADIO_CHECK_MS			150U	/* no frame this long: check the radio this often, set it up again if needed.
 											* A radio that lost its settings in flight is back within ~0.4 s
 											* (this + the 0.2 s its init takes), before RC_TIMEOUT_MS calls the
@@ -74,14 +78,17 @@ void RCTask(void *argument){
 	uint8_t tlm[32];
 
 	float lastThrottle = 0.0f;
-	float cosTilt = 0.0f;	/* not level until the estimate says so */
+	float cosTilt = 0.0f;
 
 	Altitude_Data_t altNow = {0};
 	Thrust_Data_t thrustNow = {0};
 	Position_Data_t posNow = {0};
 
+	Safety_WatchdogStart();	/* fed on every pass below */
+
 	while(1){
 		ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(RC_TICK_MS));
+		Safety_WatchdogFeed();
 
 		#if NRF24_RECOVERY == 1
 		/* Recovers its radio by itself, both at power-up and after a supply dip in flight */
@@ -162,6 +169,8 @@ void RCTask(void *argument){
 			cosTilt = 1.0f - 2.0f * (attNow.q1 * attNow.q1 + attNow.q2 * attNow.q2);
 		}
 
+		uint8_t motorLoopOk = (MotorOutput_UpdateAgeUs() < RC_MOTOR_LOOP_MAX_US);
+
 		/* TFT page 6: start or cancel a calibration */
 		if(!linkOk) CalSvc_Command(0, 0, 0);
 		else if(gotPacket) CalSvc_Command(latest.flags, 1, 
@@ -169,7 +178,7 @@ void RCTask(void *argument){
 		Arm_Input_t armIn;
 		armIn.armSwitch			= (latest.flags & RC_FLAG_ARM) ? 1U : 0U;
 		/* calibration switch on: never arms, only checked while disarmed */
-		armIn.sensorsReady		= Calib_ReadyToArm() && 
+		armIn.sensorsReady		= Calib_ReadyToArm() && motorLoopOk &&
 									!(linkOk && (latest.flags & RC_FLAG_CAL_MODE));
 		armIn.linkOk			= linkOk;
 		armIn.linkLostMs		= (uint32_t)(age * portTICK_PERIOD_MS);
@@ -185,6 +194,10 @@ void RCTask(void *argument){
 		armIn.cosTilt			= cosTilt;
 
 		Arm_Update(&armIn);
+		if(!motorLoopOk && (Arm_MotorsAllowed() || Arm_GroundIdle())){
+			Arm_Set(DISARMED);
+			MotorOutput_Stop();
+		}
 		climbStickThrottle = RC_HoldThrottle(holdMode, linkOk, &holdEngaged);	/* AIRBORNE may have come just now */
 
 		AttitudeSetpoint_Data_t attSp = {0};

@@ -10,8 +10,9 @@
 #define TLM_PRINT_PERIOD_MS	200U	/* poll; one line per new output frame (25 Hz) */
 #define TLM_STALE_MS		500U
 #define TLM_DMA_TIMEOUT_MS	200U	/* a full 1280-byte line takes ~111 ms at 115200 baud */
-#define TLM_LINE_MAX		1280U	/* longest line today 1063 bytes (every field at its widest);
-											 * nothing checks the length: count again when adding fields */
+#define TLM_LINE_MAX		1280U	/* longest line today 1095 bytes (every field at its numeric extreme).
+											 * A longer one is cut short here (it keeps its "\r\n"):
+											 * count again when adding fields */
 
 /* Stick -> setpoint, the same scaling as the drone's rc_task.c
  * (RC_MAX_TILT_RAD, RC_MAX_YAW_RATE): keep the two in step. */
@@ -172,31 +173,51 @@ void Telemetry_Decode(const uint8_t *buf, uint8_t len){
 	telemetry.lastFrameTick = xTaskGetTickCount();
 }
 
+/* Every character of a line goes through PutChar, which stops writing at lineEnd,
+ * 2 bytes before the end of the TLM_LINE_MAX buffer: those 2 are kept for "\r\n" */
+static char *lineEnd;
+
+static char *LineStart(char *buf){
+	lineEnd = buf + TLM_LINE_MAX - 2U;
+	return buf;
+}
+
+static char *PutChar(char *p, char c){
+	if(p < lineEnd) *p++ = c;
+	return p;
+}
+
+static char *PutLineEnd(char *p){
+	*p++ = '\r';
+	*p++ = '\n';
+	return p;
+}
+
 static char *PutU32(char *p, uint32_t v){
 	char tmp[10];
 	uint8_t n = 0;
 	do{ tmp[n++] = (char)('0' + v % 10U); v /= 10U; }while(v);
-	while(n) *p++ = tmp[--n];
+	while(n) p = PutChar(p, tmp[--n]);
 	return p;
 }
 
 static char *PutFixed(char *p, int32_t v, uint8_t decimals){
 	static const uint32_t pow10[] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000 };	/* 7 decimals: lat/lon */
-	uint32_t a = (v < 0) ? (uint32_t)(-v) : (uint32_t)v;
-	if(v < 0) *p++ = '-';
+	uint32_t a = (v < 0) ? (0U - (uint32_t)v) : (uint32_t)v;	/* -v would overflow for INT32_MIN */
+	if(v < 0) p = PutChar(p, '-');
 	p = PutU32(p, a / pow10[decimals]);
 	if(decimals){
-		*p++ = '.';
+		p = PutChar(p, '.');
 		uint32_t frac = a % pow10[decimals];
 		for(uint32_t d = pow10[decimals] / 10U; d; d /= 10U){
-			*p++ = (char)('0' + (frac / d) % 10U);
+			p = PutChar(p, (char)('0' + (frac / d) % 10U));
 		}
 	}
 	return p;
 }
 
 static char *PutStr(char *p, const char *s){
-	while(*s) *p++ = *s++;
+	while(*s) p = PutChar(p, *s++);
 	return p;
 }
 
@@ -221,7 +242,7 @@ static void TLM_Write(const char *s, uint16_t len){
 	HAL_UART_Transmit_DMA(&huart1, (uint8_t *)s, len);
 }
 
-#define FIELD_FIXED(v, d) do{ p = PutFixed(p, (int32_t)(v), (d)); *p++ = ','; }while(0)
+#define FIELD_FIXED(v, d) do{ p = PutFixed(p, (int32_t)(v), (d)); p = PutChar(p, ','); }while(0)
 #define FIELD_LABELED(label, v, d) \
 	do{ p = PutStr(p, label); p = PutFixed(p, (int32_t)(v), (d)); }while(0)
 
@@ -235,7 +256,7 @@ static const char tlmLegend[] =
 	"#       MagN gauss, MagDip deg: the field now (0 = no reading); MagRefN, MagRefDip: learnt with the motors off (0 = not yet)\r\n"
 	"# [MOT] us: M1 front-right, M2 rear-right, M3 rear-left, M4 front-left | Thr, Hover 0..1 (Hover 0 = not known yet)\r\n"
 	"# [ALT] m, m/s, m/s^2. AltSp: height it holds, ClimbSp: what the stick asks, ABias: estimator accel bias, OverFloor: height above the floor\r\n"
-	"# [POS] m, m/s. X: the nose direction at power-up, Y: its right. XSp/YSp: the spot it holds in POS_HOLD. Src: what measures it now (NONE, FLOW, GPS)\r\n"
+	"# [POS] m, m/s. X: north once the compass is in use (MagSt +4), else the nose direction at power-up; Y: its right. XSp/YSp: the spot it holds in POS_HOLD. Src: what measures it now (NONE, FLOW, GPS)\r\n"
 	"# [TOF] Dist m along the sensor, Height m tilt corrected, Status 0 ok 1 sigma 2 signal 3 too close 4 too far 7 wrap 255 none, Ok: valid and fresh\r\n"
 	"# [FLOW] X/Y counts in the last sample (sensor axes), Squal surface quality (>= 25 usable), Ok: good and fresh\r\n"
 	"# [GPS] Fix 0 none 2 2D 3 3D, Ok: the receiver trusts it, Sats used, Lat/Lon deg, Alt m (sea level), HAcc m and SAcc m/s: accuracy the receiver reports,\r\n"
@@ -290,7 +311,7 @@ static const char *TLM_SourceName(uint8_t status){
 
 static uint16_t Telemetry_FormatLine(char *buf, const TLM_Attitude_t *a, const TLM_Output_t *o,
 									 const TLM_Sensor_t *s, const TLM_Gps_t *g, uint8_t link){
-	char *p = buf;
+	char *p = LineStart(buf);
 
 	p = PutStr(p, "[SYS] ");
 	FIELD_LABELED("Time:", xTaskGetTickCount() * portTICK_PERIOD_MS, 0);
@@ -389,7 +410,7 @@ static uint16_t Telemetry_FormatLine(char *buf, const TLM_Attitude_t *a, const T
 	FIELD_LABELED(", RCLost:", s->rcLost, 0);
 	p = PutStick(p);
 
-	p = PutStr(p, "\r\n");
+	p = PutLineEnd(p);
 	return (uint16_t)(p - buf);
 }
 
@@ -430,11 +451,11 @@ void TelemetryPrintTask(void *argument){
 				(now - lastStale) > pdMS_TO_TICKS(1000)){
 			lastStale = now;
 			TLM_WaitIdle();
-			char *p = PutStr(line, "# no telemetry, link ");
+			char *p = PutStr(LineStart(line), "# no telemetry, link ");
 			p = PutU32(p, linkPct);
 			p = PutStr(p, "%");
 			p = PutStick(p);
-			p = PutStr(p, "\r\n");
+			p = PutLineEnd(p);
 			TLM_Write(line, (uint16_t)(p - line));
 		}
 	}

@@ -26,7 +26,7 @@
 #define LAND_CUT_RATE			1.0f	/* standing on it: the thrust goes down by this part per s */
 
 #define THRUST_MIN				0.10f
-#define THRUST_MAX				0.85f
+#define THRUST_MAX				0.9f
 #define TILT_COMP_MIN			0.5f
 
 #define HOVER_EST_TAU_S			0.4f	/* s */

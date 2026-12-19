@@ -27,7 +27,7 @@
 #define DISP_STALE_MS		500U	/* telemetry older than this is shown as "--" */
 
 #define LINK_LOW_PCT		70U
-#define THRUST_HIGH			0.80f
+#define THRUST_HIGH			0.9f
 #define VIB_WARN			8.0f
 #define VIB_HIGH			15.0f
 #define MOTOR_WARN_US		1900U

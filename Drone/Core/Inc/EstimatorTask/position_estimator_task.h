@@ -77,7 +77,7 @@ typedef struct{
 	uint16_t posUsedAgo;	/* filter steps since it took a GPS position */
 	uint8_t velRejects;
 	uint8_t posRejects;
-} PosGps_t;
+} Gps_t;
 
 extern PositionEstimator_Handle_t positionEstimator;
 

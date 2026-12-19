@@ -40,6 +40,11 @@ void NRF24_ClearDMACompletion(void){
 
 static uint8_t NRF24_Transfer(uint8_t *tx, uint8_t *rx, uint16_t len){
 	NRF24_ClearDMACompletion();
+	/* Switch the SPI on before selecting the radio (CSN low). While the SPI is off, its clock
+	* pin is not driven. HAL switches it on only inside the transfer, when the radio is already
+	* selected, and the radio can take that as a clock pulse and read a wrong command (likely
+	* why the first command after power-up failed). If the SPI is already on, this does nothing. */
+	__HAL_SPI_ENABLE(&NRF24_SPI);
 	NRF24_CSN(GPIO_PIN_RESET);
 	if(HAL_SPI_TransmitReceive_DMA(&NRF24_SPI, tx, rx, len) != HAL_OK){
 		NRF24_CSN(GPIO_PIN_SET);
@@ -110,7 +115,7 @@ NRF24_Status_t NRF24_Init(void){
 	vTaskDelay(pdMS_TO_TICKS(200));	/* power-on settle */
 
 	NRF24_WriteReg(NRF24_REG_RF_CH, NRF24_CHANNEL);
-	NRF24_WriteReg(NRF24_REG_RF_CH, NRF24_CHANNEL); // write again successfully, why ?
+	NRF24_WriteReg(NRF24_REG_RF_CH, NRF24_CHANNEL);	/* twice: the first write after power-up used to be lost */
 	if(NRF24_ReadReg(NRF24_REG_RF_CH) != NRF24_CHANNEL){
 		return NRF24_NOT_PRESENT;
 	}
